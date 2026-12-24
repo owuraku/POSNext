@@ -631,7 +631,7 @@ export async function silentPrintDoc(doctype, name, printFormat) {
  * formats that rely on Bootstrap layout classes may render differently.
  * Paper size and margins are controlled by the QZ Tray config in qzTray.js.
  */
-export async function silentPrintInvoice(invoiceName, printFormat = null) {
+export async function silentPrintInvoice(invoiceName, printFormat = null, posProfile = null) {
 	if (isLocalOnlyInvoiceName(invoiceName)) {
 		const doc = await hydrateLocalOnlyInvoice({ name: invoiceName });
 		if (doc.items?.length > 0) return silentPrintInvoiceFromDoc(doc);
@@ -641,7 +641,25 @@ export async function silentPrintInvoice(invoiceName, printFormat = null) {
 			)
 		);
 	}
-	const format = printFormat || DEFAULT_PRINT_FORMAT;
+	// The POS Profile's print format (e.g. the Default POS Receipt), as the browser print uses: not always the
+	// built-in one
+	let format = printFormat;
+	if (!format) {
+		if (!posProfile) {
+			try {
+				const values = await call("frappe.client.get_value", {
+					doctype: "Sales Invoice",
+					filters: invoiceName,
+					fieldname: "pos_profile",
+				});
+				posProfile = values?.pos_profile;
+			} catch (err) {
+				log.warn("Could not read the invoice's POS Profile:", err);
+			}
+		}
+		format = (await resolvePrintSettings(posProfile, null, null)).printFormat;
+	}
+	format = format || DEFAULT_PRINT_FORMAT;
 
 	await silentPrintDoc("Sales Invoice", invoiceName, format);
 	log.info(`Silent print sent for ${invoiceName}`);
@@ -686,7 +704,7 @@ export async function printWithSilentFallback(invoiceData, printFormat = null) {
 	}
 
 	try {
-		await silentPrintInvoice(invoiceName, printFormat);
+		await silentPrintInvoice(invoiceName, printFormat, invoiceData.pos_profile);
 		return { method: "silent", success: true };
 	} catch (err) {
 		log.warn("Silent print failed, falling back to browser:", err?.message || err);
