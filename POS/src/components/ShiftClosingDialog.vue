@@ -1172,10 +1172,10 @@
 						variant="solid"
 						theme="blue"
 						@click="submitClosing"
-						:loading="submitResource.loading"
+						:loading="isClosing"
 						:disabled="!canSubmit"
 					>
-						{{ submitResource.loading ? __("Closing Shift...") : __("Close Shift") }}
+						{{ isClosing ? __("Closing Shift...") : __("Close Shift") }}
 					</Button>
 
 					<Button
@@ -1241,6 +1241,8 @@ const showInvoiceDetails = ref(false);
 const showSuccessReport = ref(false); // Track if shift is closed and showing report
 const errorMessage = ref(""); // User-friendly error message
 const eodPrintFailed = ref(null);
+// From the tap on Close Shift until the report has printed: the request alone ends sooner, with the dialog still open
+const isClosing = ref(false);
 const retryPrintLoading = ref(false);
 const showIdleWarning = ref(false);
 let _idleWarningTimer = null;
@@ -1357,8 +1359,9 @@ const canSubmit = computed(() => {
 });
 
 async function submitClosing() {
-	if (!closingData.value) return;
+	if (!closingData.value || isClosing.value) return;
 
+	isClosing.value = true;
 	try {
 		errorMessage.value = ""; // Clear any previous errors
 
@@ -1401,6 +1404,8 @@ async function submitClosing() {
 	} catch (error) {
 		console.error("Error submitting closing shift:", error);
 		errorMessage.value = "Failed to close shift. Please verify all amounts and try again.";
+	} finally {
+		isClosing.value = false;
 	}
 }
 
