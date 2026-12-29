@@ -27,6 +27,9 @@ def after_install():
 		# Setup default print format for POS Profiles
 		setup_default_print_format()
 
+		# Sign the branding settings, which are otherwise unsigned until first saved
+		ensure_branding_signature()
+
 		# Clear cache to ensure changes take effect
 		frappe.clear_cache()
 		frappe.db.commit()
@@ -51,6 +54,9 @@ def after_migrate():
 		# Setup default print format
 		setup_default_print_format(quiet=True)
 
+		# Sign the branding settings on sites installed before this was done
+		ensure_branding_signature(quiet=True)
+
 		# Clear cache
 		frappe.clear_cache()
 		frappe.db.commit()
@@ -61,6 +67,29 @@ def after_migrate():
 		frappe.log_error(title="POS Next Migration Error", message=frappe.get_traceback())
 		log_message(f"POS Next: Migration error - {str(e)}", level="error")
 		raise
+
+
+def ensure_branding_signature(quiet=False):
+	"""
+	Save BrainWise Branding once if it has no signature.
+
+	The signature is only generated on save, so a site that has never saved the
+	settings logs a "Missing Signature" error every hour. Values are left as they are.
+
+	Args:
+		quiet (bool): If True, suppress detailed logs
+	"""
+	try:
+		doc = frappe.get_single("BrainWise Branding")
+		if doc.encrypted_signature:
+			return
+
+		doc.save(ignore_permissions=True)
+		if not quiet:
+			log_message("BrainWise Branding settings signed", level="success")
+	except Exception:
+		# Not worth failing an install or migration over
+		frappe.log_error(title="BrainWise Branding Signature Setup Error", message=frappe.get_traceback())
 
 
 def setup_default_print_format(quiet=False):
