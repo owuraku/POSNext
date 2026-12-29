@@ -629,7 +629,7 @@
 									</p>
 								</div>
 								<div
-									v-if="shouldShowSummary && getTotalDifference !== 0"
+									v-if="shouldShowSummary && canSubmit && getTotalDifference !== 0"
 									class="text-start sm:text-end"
 								>
 									<div class="text-xs mb-1 text-gray-500 uppercase">
@@ -714,7 +714,9 @@
 									:key="idx"
 									:class="[
 										'border rounded-lg p-3 md:p-5 transition-all',
-										payment.difference === 0
+										payment.difference === null
+											? 'border-gray-200 bg-gray-50'
+											: payment.difference === 0
 											? 'border-green-200 bg-green-50'
 											: payment.difference > 0
 											? 'border-blue-200 bg-blue-50'
@@ -983,6 +985,13 @@
 										{{ __("Net Variance") }}
 									</p>
 									<p
+										v-if="!canSubmit"
+										class="text-base md:text-xl font-bold text-gray-500"
+									>
+										—
+									</p>
+									<p
+										v-else
 										:class="[
 											'text-base md:text-xl font-bold',
 											getTotalDifference === 0
@@ -1299,10 +1308,11 @@ async function loadClosingData() {
 					// filled in for the cashier to check; only the cash drawer needs counting
 					closing_amount: isAutoFilled(payment)
 						? Number.parseFloat(payment.expected_amount) || 0
-						: (payment.closing_amount ?? 0),
+						: payment.closing_amount || null,
 					_autofilled: isAutoFilled(payment),
-					difference: 0,
-					_touched: true,
+					difference: null,
+					// The cash drawer starts blank: closing needs a count, even if it is 0
+					_touched: isAutoFilled(payment) || Boolean(payment.closing_amount),
 				})
 			);
 
@@ -1326,6 +1336,10 @@ async function loadClosingData() {
 }
 
 function calculateDifference(payment) {
+	if (payment.closing_amount === null || payment.closing_amount === undefined) {
+		payment.difference = null; // Not counted yet, so not short either
+		return;
+	}
 	const closing = Number.parseFloat(payment.closing_amount) || 0;
 	const expected = Number.parseFloat(payment.expected_amount) || 0;
 	payment.difference = closing - expected;
@@ -1340,7 +1354,7 @@ function updateClosingAmount(payment, value) {
 	if (payment._autofilled && Number.parseFloat(value) !== Number.parseFloat(payment.closing_amount)) {
 		payment._autofilled = false;
 	}
-	payment.closing_amount = value;
+	payment.closing_amount = value === "" ? null : value;
 	payment._touched = true;
 	calculateDifference(payment);
 }
