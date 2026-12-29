@@ -312,3 +312,79 @@ class TestSaveProductImageHandling(unittest.TestCase):
 		)
 
 		self.assertEqual(item.image, "/files/a.png")
+
+
+class TestUpdateProductImage(unittest.TestCase):
+	"""An upload's address depends on where the site stores files: /files/ on
+	disk, the bucket's https:// address or an /api/method/ address with cloud
+	storage on. What makes it acceptable is the File attached to the product."""
+
+	LOCAL = "/files/a.png"
+	PUBLIC_BUCKET = "https://shop-bucket.s3.eu-west-1.amazonaws.com/2026/12/a.png"
+	PRIVATE_BUCKET = "/api/method/multi_cloud_storage.controller.generate_file?key=2026/12/a.png"
+
+	def setUp(self):
+		self.item = MagicMock(item_group="Beverages", image="/files/old.png")
+		self.item.name = "ITEM-1"
+		self.file = MagicMock()
+		self.attached = {}  # file_url -> item code the File is attached to
+
+		def get_value(doctype, filters, fieldname):
+			self.assertEqual((doctype, filters["attached_to_doctype"]), ("File", "Item"))
+			owner = self.attached.get(filters["file_url"])
+			return "FILE-1" if owner and owner == filters["attached_to_name"] else None
+
+		module = "pos_next.api.product_management"
+		mock_db = MagicMock()
+		mock_db.exists.return_value = "POS Profile User Row"
+		mock_db.get_value.side_effect = get_value
+		docs = {("Item", "ITEM-1"): self.item, ("File", "FILE-1"): self.file}
+		for patcher in (
+			patch(f"{module}.frappe.db", mock_db),
+			patch(f"{module}.frappe.get_doc", side_effect=lambda *args: docs[args]),
+			patch(f"{module}.frappe.get_cached_doc"),
+			patch(f"{module}._get_pos_profile_allowed_item_groups", return_value=[]),
+		):
+			patcher.start()
+			self.addCleanup(patcher.stop)
+
+	def _assert_refused(self, file_url):
+		with self.assertRaises(frappe.ValidationError):
+			update_product_image(PROFILE, "ITEM-1", file_url)
+		self.item.save.assert_not_called()
+		self.assertEqual(self.item.image, "/files/old.png")
+
+	def test_accepts_any_storage_address_attached_to_the_product(self):
+		for file_url in (self.LOCAL, self.PUBLIC_BUCKET, self.PRIVATE_BUCKET):
+			with self.subTest(file_url=file_url):
+				self.item.save.reset_mock()
+				self.file.check_permission.reset_mock()
+				self.attached = {file_url: "ITEM-1"}
+
+				update_product_image(PROFILE, "ITEM-1", file_url)
+
+				self.assertEqual(self.item.image, file_url)
+				self.item.save.assert_called_once()
+				self.file.check_permission.assert_called_once_with("read")
+
+	def test_refuses_address_not_attached_to_the_product(self):
+		for file_url in (self.LOCAL, self.PUBLIC_BUCKET, self.PRIVATE_BUCKET):
+			for attached in ({}, {file_url: "ITEM-2"}):
+				with self.subTest(file_url=file_url, attached=attached):
+					self.attached = attached
+					self._assert_refused(file_url)
+
+	def test_refuses_script_scheme_even_when_attached(self):
+		for file_url in ("javascript:alert(1)", "data:text/html,<script>alert(1)</script>"):
+			with self.subTest(file_url=file_url):
+				self.attached = {file_url: "ITEM-1"}
+				self._assert_refused(file_url)
+
+	def test_refuses_file_the_user_cannot_read(self):
+		self.attached = {self.PUBLIC_BUCKET: "ITEM-1"}
+		self.file.check_permission.side_effect = frappe.PermissionError
+
+		with self.assertRaises(frappe.PermissionError):
+			update_product_image(PROFILE, "ITEM-1", self.PUBLIC_BUCKET)
+
+		self.item.save.assert_not_called()

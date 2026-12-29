@@ -28,11 +28,11 @@ POS_ITEM_CODE_SERIES = "POS-ITEM-.#####"
 # ecommerce_integrations Shopify sync stores cdn.shopify.com URLs, for example).
 # The point of the check is to reject script-bearing schemes, not to force
 # images to be local.
+# Uploads are not always local either: with cloud storage on, a File's file_url is
+# the bucket's https:// address (public) or an /api/method/... address (private).
+# update_product_image() additionally requires the address to belong to a File
+# attached to the product.
 SAFE_IMAGE_PREFIXES = ("/", "http://", "https://")
-
-# update_product_image() resolves the URL back to an attached File record, so it
-# genuinely requires a local upload path — an external URL could never match.
-LOCAL_FILE_PREFIXES = ("/files/", "/private/files/")
 
 
 def _validate_pos_profile_access(pos_profile: str) -> None:
@@ -336,7 +336,7 @@ def update_product_image(pos_profile: str, item_code: str, file_url: str) -> dic
 	groups = _get_pos_profile_allowed_item_groups(profile)
 	if groups and item.item_group not in groups:
 		frappe.throw(_("This product belongs to an Item Group not allowed for this POS Profile"))
-	if not file_url or not file_url.startswith(LOCAL_FILE_PREFIXES):
+	if not file_url or not file_url.lower().startswith(SAFE_IMAGE_PREFIXES):
 		frappe.throw(_("Invalid image path"))
 	file_name = frappe.db.get_value(
 		"File",
