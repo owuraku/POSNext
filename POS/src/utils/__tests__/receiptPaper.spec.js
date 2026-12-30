@@ -53,21 +53,21 @@ describe("receipt paper size", () => {
 		expect(getPaperWidth()).toBe(80)
 	})
 
-	it("lays the receipt out for 58mm through QZ Tray", async () => {
+	it("lays the receipt out on the 48mm a 58mm roll can print, through QZ Tray", async () => {
 		savePaperWidth(58)
 		await silentPrintDoc("Sales Invoice", "INV-1", "Small")
-		expect(create.mock.calls[0][1].size.width).toBe(58)
+		expect(create.mock.calls[0][1].size.width).toBe(48)
 		const { data } = print.mock.calls[0][1][0]
-		expect(data).toContain("width: 58mm !important")
-		expect(data.indexOf("58mm")).toBeGreaterThan(data.indexOf("72mm"))
+		expect(data).toContain("width: 48mm !important")
+		expect(data.indexOf("48mm")).toBeGreaterThan(data.indexOf("72mm"))
 	})
 
-	it("prints on a 58mm page in the browser", () => {
+	it("prints on a 58mm roll's 48mm page in the browser", () => {
 		savePaperWidth(58)
 		const small = receiptWindow()
 		printOnReceiptPage(small)
-		expect(small.document.getElementById("pos-receipt-page").textContent).toContain("size: 58mm ")
-		expect(small.document.getElementById("pos-receipt-fit").textContent).toContain("width: 58mm")
+		expect(small.document.getElementById("pos-receipt-page").textContent).toContain("size: 48mm ")
+		expect(small.document.getElementById("pos-receipt-fit").textContent).toContain("width: 48mm")
 		expect(small.print).toHaveBeenCalledTimes(1)
 		savePaperWidth(80)
 		const wide = receiptWindow()

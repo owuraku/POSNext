@@ -5,7 +5,7 @@ import { getOfflineInvoiceByOfflineId } from "@/utils/offline/sync";
 import { offlineWorker } from "@/utils/offline/workerClient";
 import { printHTML as qzPrintHTML } from "@/utils/qzTray";
 import { escapeHTML, getReceiptFooter, receiptFooterHTML } from "@/utils/receiptFooter";
-import { getPaperWidth, paperCSS } from "@/utils/receiptPaper";
+import { getPageWidth, paperCSS } from "@/utils/receiptPaper";
 
 const log = logger.create("PrintInvoice");
 
@@ -441,11 +441,11 @@ export function printOnReceiptPage(printWindow) {
 			doc.querySelector(".receipt-container") || doc.querySelector(".print-format") || doc.body;
 		const isReceipt = receipt.getBoundingClientRect().width / PX_PER_MM <= RECEIPT_MAX_CONTENT_MM;
 		if (isReceipt && !doc.getElementById("pos-receipt-page")) {
-			const paperWidth = getPaperWidth();
+			const pageWidth = getPageWidth();
 			// Narrowed to the roll before its length is measured: a narrower receipt is longer
 			const fitStyle = doc.createElement("style");
 			fitStyle.id = "pos-receipt-fit";
-			fitStyle.textContent = paperCSS(paperWidth);
+			fitStyle.textContent = paperCSS(pageWidth);
 			doc.head.appendChild(fitStyle);
 			const box = receipt.getBoundingClientRect();
 			// Its content's length, not the element's: Frappe's print page has the height of an A4 sheet at least.
@@ -456,7 +456,7 @@ export function printOnReceiptPage(printWindow) {
 			const heightMm = Math.ceil(contentPx / PX_PER_MM) + 6;
 			const style = doc.createElement("style");
 			style.id = "pos-receipt-page";
-			style.textContent = `@page { size: ${paperWidth}mm ${heightMm}mm; margin: 0; }`;
+			style.textContent = `@page { size: ${pageWidth}mm ${heightMm}mm; margin: 0; }`;
 			doc.head.appendChild(style);
 		}
 	} catch (error) {
@@ -636,7 +636,7 @@ export async function silentPrintDoc(doctype, name, printFormat) {
  * print format HTML + its inline styles (standard.css, print style, custom CSS).
  * Note: print.bundle.css (Bootstrap grid/tables) is NOT included — print
  * formats that rely on Bootstrap layout classes may render differently.
- * The paper width is this till's (receiptPaper.js); margins are set in qzTray.js.
+ * The page width is this till's (receiptPaper.js); margins are set in qzTray.js.
  */
 export async function silentPrintInvoice(invoiceName, printFormat = null, posProfile = null) {
 	if (isLocalOnlyInvoiceName(invoiceName)) {
