@@ -48,7 +48,7 @@ body { box-sizing: border-box !important; width: ${pageWidth}mm !important; min-
 .print-format, .receipt-container { box-sizing: border-box !important; width: 100% !important; min-width: 0 !important; max-width: 100% !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; }
 /* What fits one line on 80mm wraps rather than being cut off: the line beside the QR code, long emails */
 .shop-receipt-footer td:last-child * { white-space: normal !important; }
-.eod-row > * { min-width: 0; }
+.eod-row > .value { min-width: 0; }
 `
 }
 
