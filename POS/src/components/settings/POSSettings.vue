@@ -731,6 +731,16 @@
 												"
 											/>
 
+											<!-- Applies to silent and browser printing -->
+											<SelectField
+												v-model="paperWidth"
+												:label="__('Receipt Paper Width (this till)')"
+												:options="paperWidthOptions"
+												:description="
+													__('Width of the roll in this till\'s printer. Saved on this device only.')
+												"
+											/>
+
 											<!-- QZ Tray Printer Settings (shown when silent print is enabled) -->
 											<div
 												v-if="settings.silent_print"
@@ -1164,6 +1174,7 @@ import { logger } from "@/utils/logger";
 import { formatTime } from "@/utils/currency";
 import { usePOSEvents } from "@/composables/usePOSEvents";
 import TranslatedHTML from "../common/TranslatedHTML.vue";
+import { getPaperWidth, PAPER_WIDTHS_MM, savePaperWidth } from "@/utils/receiptPaper";
 import { useQzTray } from "@/composables/useQzTray";
 
 const log = logger.create("POSSettings");
@@ -1216,6 +1227,13 @@ const stockSyncStatus = ref({
 	intervalMs: 60000,
 	lastSync: null,
 	running: false,
+});
+
+// Receipt roll width: this till's, saved on the device as soon as it is chosen
+const paperWidth = ref(getPaperWidth());
+const paperWidthOptions = PAPER_WIDTHS_MM.map((mm) => ({ label: `${mm} mm`, value: mm }));
+watch(paperWidth, (width) => {
+	if (width) savePaperWidth(width);
 });
 
 // QZ Tray composable
