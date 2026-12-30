@@ -2,6 +2,7 @@ import qz from "qz-tray";
 import { ref } from "vue";
 import { call } from "@/utils/apiWrapper";
 import { logger } from "@/utils/logger";
+import { fitHTMLToPaper, getPaperWidth } from "@/utils/receiptPaper";
 
 const log = logger.create("QZTray");
 
@@ -227,7 +228,7 @@ export async function findPrinters() {
  * @param {string} html - Full HTML document string to print
  * @param {string} [printerName] - Target printer. Falls back to saved printer.
  * @param {Object} [options] - Extra print options
- * @param {number} [options.width] - Paper width in mm (default 80)
+ * @param {number} [options.width] - Paper width in mm (default: this till's roll)
  * @param {string} [options.orientation] - "portrait" | "landscape" (default "portrait")
  * @returns {Promise<boolean>} true if print was dispatched successfully
  */
@@ -244,9 +245,11 @@ export async function printHTML(html, printerName, options = {}) {
 		throw new Error("No printer selected. Please select a printer in POS Settings.");
 	}
 
+	const paperWidth = options.width || getPaperWidth();
+
 	const config = qz.configs.create(printer, {
 		size: {
-			width: options.width || 80,
+			width: paperWidth,
 			height: null, // auto height for receipts
 		},
 		units: "mm",
@@ -261,7 +264,7 @@ export async function printHTML(html, printerName, options = {}) {
 			type: "pixel",
 			format: "html",
 			flavor: "plain",
-			data: html,
+			data: fitHTMLToPaper(html, paperWidth),
 		},
 	];
 
