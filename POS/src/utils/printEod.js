@@ -9,9 +9,14 @@ const LOAD_TIMEOUT_MS = 30000
 /**
  * Print a document in the browser's print dialog, from a hidden frame: no popup, so nothing for the browser to
  * block (the end-of-day report prints after the server has closed the shift, long after the tap that closed it).
- * Resolves once the print dialog has opened.
+ * Resolves once the print dialog has opened. print(win) prints the loaded page: on a receipt-sized page by default.
  */
-export function browserPrintDoc(doctype, name, printFormat) {
+export function browserPrintDoc(
+	doctype,
+	name,
+	printFormat,
+	{ print = printOnReceiptPage } = {},
+) {
 	return new Promise((resolve, reject) => {
 		const params = new URLSearchParams({
 			doctype,
@@ -53,7 +58,7 @@ export function browserPrintDoc(doctype, name, printFormat) {
 					// Printed with what has loaded
 				}
 				win.addEventListener("afterprint", remove, { once: true })
-				printOnReceiptPage(win)
+				print(win)
 				// Where printing doesn't wait for the dialog (mobiles), the frame goes a little later
 				setTimeout(remove, 60000)
 				resolve()

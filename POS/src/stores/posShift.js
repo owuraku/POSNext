@@ -35,6 +35,8 @@ export const usePOSShiftStore = defineStore("posShift", () => {
 	);
 	// The site's online shop (the Online Shop app): its orders can be seen and moved along from the till
 	const onlineOrders = computed(() => Number(currentProfile.value?.posa_online_orders || 0) === 1);
+	// Barcode labels printed from the till (the POS Barcode Labels app, while its settings allow it)
+	const labelPrinting = computed(() => Number(currentProfile.value?.posa_label_printing || 0) === 1);
 	const maximumExpenseAmount = computed(
 		() => Number.parseFloat(currentProfile.value?.posa_maximum_expense_amount) || 0,
 	);
@@ -125,6 +127,7 @@ export const usePOSShiftStore = defineStore("posShift", () => {
 		allowPosExpense,
 		externalExpense,
 		onlineOrders,
+		labelPrinting,
 		maximumExpenseAmount,
 
 		// Actions

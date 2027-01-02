@@ -101,13 +101,17 @@ def check_opening_shift(user=None):
 
 
 def _shift_profile(pos_profile):
-	"""The shift's POS Profile, whether another app records its expenses (posa_external_expense), and whether the
-	site has an online shop whose orders the till can see (posa_online_orders: the Online Shop app)."""
+	"""The shift's POS Profile, whether another app records its expenses (posa_external_expense), whether the
+	site has an online shop whose orders the till can see (posa_online_orders: the Online Shop app), and whether
+	the till prints barcode labels (posa_label_printing: the POS Barcode Labels app, which hooks
+	`pos_next_label_printing`, a function taking the POS Profile name and returning truthy while it does)."""
 	from pos_next.api.expenses import external_expense_handler
 
 	profile = frappe.get_doc("POS Profile", pos_profile).as_dict()
 	profile["posa_external_expense"] = 1 if external_expense_handler(pos_profile) else 0
 	profile["posa_online_orders"] = 1 if "online_shop" in frappe.get_installed_apps() else 0
+	label_printing = [frappe.get_attr(method) for method in frappe.get_hooks("pos_next_label_printing")]
+	profile["posa_label_printing"] = 1 if any(enabled(pos_profile) for enabled in label_printing) else 0
 	return profile
 
 

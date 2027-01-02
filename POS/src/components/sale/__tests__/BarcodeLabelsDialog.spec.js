@@ -1,0 +1,99 @@
+/** @vitest-environment jsdom */
+import { flushPromises, mount } from "@vue/test-utils"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+
+const { call, printLabelJob, toast } = vi.hoisted(() => {
+	globalThis.__ = (text, args = []) => text.replace(/\{(\d+)\}/g, (_, i) => args[i])
+	return {
+		call: vi.fn(),
+		printLabelJob: vi.fn(),
+		toast: { showSuccess: vi.fn(), showError: vi.fn(), showWarning: vi.fn() },
+	}
+})
+vi.mock("@/utils/apiWrapper", () => ({ call }))
+vi.mock("@/utils/printLabels", () => ({ printLabelJob }))
+vi.mock("@/composables/useToast", () => ({ useToast: () => toast }))
+vi.mock("frappe-ui", () => ({
+	Button: { props: ["disabled", "loading"], template: '<button class="print" :disabled="disabled"><slot /></button>' },
+	Dialog: { template: '<div><slot name="body-content" /><slot name="actions" /></div>' },
+	FeatherIcon: { template: "<i />" },
+}))
+
+import BarcodeLabelsDialog from "../BarcodeLabelsDialog.vue"
+
+const SOAP = { item_code: "SOAP", item_name: "Soap", barcode: "2000000000015", has_batch_no: 0, printable: true }
+const BARE = { item_code: "BARE", item_name: "Bare", barcode: null, has_batch_no: 0, printable: false }
+const SETTINGS = { label_width: 50, label_height: 25, printer: "XP-365B", print_format: "Shop Labels" }
+let found
+
+async function open() {
+	const wrapper = mount(BarcodeLabelsDialog, { props: { modelValue: true }, global: { mocks: { __: globalThis.__ } } })
+	await flushPromises()
+	return wrapper
+}
+async function scan(wrapper, text) {
+	const input = wrapper.find("input[type=text]")
+	await input.setValue(text)
+	await input.trigger("keydown", { key: "Enter" })
+	await flushPromises()
+}
+const printButton = (wrapper) => wrapper.find("button.print")
+
+describe("BarcodeLabelsDialog", () => {
+	beforeEach(() => {
+		vi.clearAllMocks()
+		found = [SOAP]
+		call.mockImplementation(async (method) => {
+			if (method.endsWith("get_print_settings")) return SETTINGS
+			if (method.endsWith("search_products")) return found
+			if (method.endsWith("create_job")) return "LBL-2027-00001"
+		})
+	})
+
+	it("adds a scanned product, one more label per scan, and prints once confirmed", async () => {
+		const wrapper = await open()
+		await scan(wrapper, SOAP.barcode)
+		await scan(wrapper, SOAP.barcode)
+		expect(wrapper.find("input[type=number]").element.value).toBe("2")
+		expect(printButton(wrapper).element.disabled).toBe(true)
+
+		const [paper, printer] = wrapper.findAll("input[type=checkbox]")
+		await paper.setValue(true)
+		expect(printButton(wrapper).element.disabled).toBe(true)
+		await printer.setValue(true)
+		expect(printButton(wrapper).element.disabled).toBe(false)
+
+		await printButton(wrapper).trigger("click")
+		await flushPromises()
+		expect(call).toHaveBeenCalledWith("pos_barcode_labels.pos.create_job", {
+			items: [{ item_code: "SOAP", qty: 2, batch_no: null }],
+		})
+		expect(printLabelJob).toHaveBeenCalledWith("LBL-2027-00001", "Shop Labels")
+	})
+
+	it("doesn't add a product the cashier can't label", async () => {
+		found = [BARE]
+		const wrapper = await open()
+		await scan(wrapper, "bare")
+		expect(wrapper.find("input[type=number]").exists()).toBe(false)
+		expect(toast.showWarning).toHaveBeenCalledTimes(1)
+	})
+
+	it("leaves the choice to the cashier when several products match", async () => {
+		found = [SOAP, { ...SOAP, item_code: "SOAP-2", item_name: "Soap 2" }]
+		const wrapper = await open()
+		await scan(wrapper, "soap")
+		expect(wrapper.find("input[type=number]").exists()).toBe(false)
+		expect(wrapper.text()).toContain("Soap 2")
+	})
+
+	it("can't print an empty or part label count", async () => {
+		const wrapper = await open()
+		await scan(wrapper, SOAP.barcode)
+		for (const box of wrapper.findAll("input[type=checkbox]")) await box.setValue(true)
+		for (const qty of ["", "0", "1.5"]) {
+			await wrapper.find("input[type=number]").setValue(qty)
+			expect(printButton(wrapper).element.disabled).toBe(true)
+		}
+	})
+})
