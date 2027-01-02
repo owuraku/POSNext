@@ -2056,3 +2056,6 @@ Points applied: {0}. Please pay remaining {1} with {2},تم خصم النقاط:
 "Ready to print","جاهز للطباعة",""
 "{0} labels","{0} ملصقات",""
 "Already printed","تمت طباعته",""
+"«{0}» wasn't added. Scan or search for it again.","لم تتم إضافة «{0}». امسحه أو ابحث عنه مرة أخرى.",""
+"This job was changed or printed meanwhile. Check it and confirm again.","تم تغيير هذه المهمة أو طباعتها في هذه الأثناء. راجعها وأكّد مرة أخرى.",""
+"Cashiers can't print this job anymore.","لم يعد بإمكان أمناء الصندوق طباعة هذه المهمة.",""

@@ -1,13 +1,13 @@
 <template>
 	<!-- Barcode labels printed from the till (the POS Barcode Labels app): find or scan products, how many of each, print -->
-	<Dialog v-model="show" :options="{ title: __('Print Labels'), size: '2xl' }">
+	<Dialog v-model="visible" :options="{ title: __('Print Labels'), size: '2xl' }">
 		<template #body-content>
 			<div class="flex flex-col gap-4 text-start">
 				<!-- A job made in the Desk: its products and counts are not the cashier's to change -->
 				<div v-if="job" class="rounded-lg border border-gray-200">
 					<div class="flex items-center justify-between gap-3 border-b border-gray-100 px-4 py-2.5 text-sm">
 						<span class="min-w-0 truncate font-medium text-gray-900">{{ job.name }} · {{ job.made_by }}</span>
-						<button type="button" class="h-9 flex-shrink-0 px-2 text-teal-700 hover:underline" @click="pick(null)">{{ __("Back") }}</button>
+						<button type="button" class="h-9 flex-shrink-0 px-2 text-teal-700 hover:underline disabled:opacity-50" :disabled="printing" @click="pick(null)">{{ __("Back") }}</button>
 					</div>
 					<div class="max-h-64 overflow-y-auto divide-y divide-gray-100">
 						<div v-for="(item, idx) in job.items" :key="idx" class="flex justify-between gap-3 px-4 py-2 text-sm">
@@ -62,7 +62,7 @@
 							type="button"
 							:disabled="!p.printable"
 							class="w-full flex items-center justify-between gap-3 px-4 py-2.5 text-start text-sm enabled:hover:bg-teal-50 disabled:cursor-not-allowed"
-							@click="add(p)"
+							@click="choose(p)"
 						>
 							<span class="min-w-0" :class="{ 'opacity-50': !p.printable }">
 								<span class="block truncate font-medium text-gray-900" dir="auto">{{ p.item_name }}</span>
@@ -169,6 +169,14 @@ const paperOk = ref(false)
 const printerOk = ref(false)
 const printing = ref(false)
 
+// Stays open while its labels load: closing it wouldn't stop them
+const visible = computed({
+	get: () => show.value,
+	set: (value) => {
+		if (value || !printing.value) show.value = value
+	},
+})
+
 const validQty = (row) => Number.isInteger(row.qty) && row.qty > 0
 const total = computed(() =>
 	job.value ? job.value.total_labels : rows.value.reduce((sum, row) => sum + (validQty(row) ? row.qty : 0), 0),
@@ -224,19 +232,42 @@ async function find() {
 	}
 }
 
-// Enter, which a scanner sends after the barcode: a scanned product, or the only one found, is added
+// Enter, which a scanner sends after the barcode: a scanned product, or the only one found, is added. The box is
+// cleared at once and each code looked up on its own, so the next scan can start before this one is found
+let opening = 0
 async function searchNow() {
-	if (!search.value.trim()) return
-	const found = await find()
-	if (found?.length !== 1) return
-	if (found[0].printable) add(found[0])
-	else showWarning(__("{0} has no barcode. Ask a stock manager to give it one.", [found[0].item_name]))
+	const text = search.value.trim()
+	if (!text) return
+	const opened = opening
+	clearSearch()
+	let found
+	try {
+		found = (await call(`${API}.search_products`, { search: text })) || []
+	} catch (error) {
+		if (opened === opening) showError(messageOf(error, __("The products couldn't be loaded.")))
+		return
+	}
+	if (opened !== opening) return
+	if (found.length === 1) {
+		if (found[0].printable) add(found[0])
+		else showWarning(__("{0} has no barcode. Ask a stock manager to give it one.", [found[0].item_name]))
+	} else if (!search.value) {
+		// To pick from, or to correct
+		search.value = text
+		results.value = found
+	} else {
+		showWarning(__("«{0}» wasn't added. Scan or search for it again.", [text]))
+	}
+}
+
+function choose(product) {
+	clearSearch()
+	searchInput.value?.focus()
+	add(product)
 }
 
 // A product added again (scanned twice) gets one more label
 async function add(product) {
-	clearSearch()
-	searchInput.value?.focus()
 	const existing = rows.value.find((row) => row.item_code === product.item_code)
 	if (existing) {
 		existing.qty = (validQty(existing) ? existing.qty : 0) + 1
@@ -264,11 +295,26 @@ function remove(row) {
 	rows.value = rows.value.filter((r) => r !== row)
 }
 
+// The job prints as it is now, which may not be what was confirmed: changed, or printed at another till, meanwhile
+async function unchanged(picked) {
+	const [now] = (await call(`${API}.get_jobs`, { job: picked.name })) || []
+	if (now && JSON.stringify(now) === JSON.stringify(picked)) return true
+	jobs.value = jobs.value.flatMap((j) => (j.name !== picked.name ? [j] : now ? [now] : []))
+	pick(now || null)
+	showWarning(
+		now
+			? __("This job was changed or printed meanwhile. Check it and confirm again.")
+			: __("Cashiers can't print this job anymore."),
+	)
+	return false
+}
+
 async function print() {
 	if (printing.value || !canPrint.value) return
 	printing.value = true
 	try {
 		const picked = job.value
+		if (picked && !(await unchanged(picked))) return
 		const name =
 			picked?.name ||
 			(await call(`${API}.create_job`, {
@@ -289,6 +335,7 @@ async function print() {
 watch(
 	show,
 	async (open) => {
+		opening++
 		clearSearch()
 		if (!open) return
 		rows.value = []

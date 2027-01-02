@@ -15,7 +15,7 @@ vi.mock("@/utils/printLabels", () => ({ printLabelJob }))
 vi.mock("@/composables/useToast", () => ({ useToast: () => toast }))
 vi.mock("frappe-ui", () => ({
 	Button: { props: ["disabled", "loading"], template: '<button class="print" :disabled="disabled"><slot /></button>' },
-	Dialog: { template: '<div><slot name="body-content" /><slot name="actions" /></div>' },
+	Dialog: { name: "Dialog", emits: ["update:modelValue"], template: '<div><slot name="body-content" /><slot name="actions" /></div>' },
 	FeatherIcon: { template: "<i />" },
 }))
 
@@ -127,5 +127,49 @@ describe("BarcodeLabelsDialog", () => {
 		await wrapper.findAll("button").find((b) => b.text() === "Back").trigger("click")
 		await pickJob()
 		expect(printButton(wrapper).element.disabled).toBe(true)
+	})
+
+	it("keeps both of two scans made before the first is found", async () => {
+		const wrapper = await open()
+		const answers = []
+		call.mockImplementation(() => new Promise((resolve) => answers.push(resolve)))
+		const input = wrapper.find("input[type=text]")
+		for (const code of ["2000000000015", "2000000000022"]) {
+			expect(input.element.value).toBe("")
+			await input.setValue(code)
+			await input.trigger("keydown", { key: "Enter" })
+		}
+		answers[1]([{ ...SOAP, item_code: "MILK", item_name: "Milk" }])
+		answers[0]([SOAP])
+		await flushPromises()
+		expect(wrapper.findAll("input[type=number]")).toHaveLength(2)
+	})
+
+	it("asks again when the picked job changed, and doesn't print", async () => {
+		jobs = [JOB]
+		const wrapper = await open()
+		await wrapper.findAll("button").find((b) => b.text().includes("LBL-2027-00009")).trigger("click")
+		for (const box of wrapper.findAll("input[type=checkbox]")) await box.setValue(true)
+		jobs = [{ ...JOB, label_width: 60 }]
+		await printButton(wrapper).trigger("click")
+		await flushPromises()
+		expect(printLabelJob).not.toHaveBeenCalled()
+		expect(wrapper.text()).toContain("60 mm wide")
+		expect(printButton(wrapper).element.disabled).toBe(true)
+	})
+
+	it("can't be closed while the labels load", async () => {
+		const wrapper = await open()
+		await scan(wrapper, SOAP.barcode)
+		for (const box of wrapper.findAll("input[type=checkbox]")) await box.setValue(true)
+		let printed
+		printLabelJob.mockImplementationOnce(() => new Promise((resolve) => (printed = resolve)))
+		await printButton(wrapper).trigger("click")
+		await flushPromises()
+		wrapper.findComponent({ name: "Dialog" }).vm.$emit("update:modelValue", false)
+		expect(wrapper.emitted("update:modelValue")).toBeUndefined()
+		printed()
+		await flushPromises()
+		expect(wrapper.emitted("update:modelValue")).toEqual([[false]])
 	})
 })
