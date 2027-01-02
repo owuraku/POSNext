@@ -1036,6 +1036,31 @@
 							__("Online Orders")
 						}}</span>
 					</button>
+
+					<!-- Barcode labels (the POS Barcode Labels app) -->
+					<button
+						v-if="labelPrinting"
+						type="button"
+						@click="$emit('show-barcode-labels')"
+						class="flex flex-col items-center justify-center p-3 sm:p-4 bg-white border border-gray-200 rounded-lg hover:border-teal-300 hover:bg-teal-50 active:bg-teal-100 transition-colors shadow-sm hover:shadow touch-manipulation group"
+						:title="__('Print barcode labels for products')"
+					>
+						<div
+							class="w-9 h-9 sm:w-10 sm:h-10 bg-teal-50 rounded-full flex items-center justify-center mb-2 group-hover:bg-teal-100 transition-colors"
+						>
+							<svg class="w-5 h-5 text-teal-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+								<path
+									stroke-linecap="round"
+									stroke-linejoin="round"
+									stroke-width="2"
+									d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z"
+								/>
+							</svg>
+						</div>
+						<span class="text-[11px] sm:text-xs font-semibold text-gray-700">{{
+							__("Print Labels")
+						}}</span>
+					</button>
 				</div>
 			</div>
 
@@ -1643,6 +1668,11 @@ const props = defineProps({
 		type: Boolean,
 		default: false,
 	},
+	// The till prints barcode labels: the quick actions open them
+	labelPrinting: {
+		type: Boolean,
+		default: false,
+	},
 });
 
 /**
@@ -1674,6 +1704,7 @@ const emit = defineEmits([
 	"close-shift", // () - Close current shift
 	"show-shift-history", // () - Open shift history dialog
 	"show-online-orders", // () - Open the online shop's orders
+	"show-barcode-labels", // () - Open barcode label printing
 	// "create-sales-order", // () - Create Sales Order // Removed as per instruction
 ]);
 

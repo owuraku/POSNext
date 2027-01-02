@@ -175,6 +175,26 @@
 						<span>{{ __("Online Orders") }}</span>
 					</button>
 					<button
+						v-if="shiftStore.labelPrinting"
+						@click="showBarcodeLabels = true"
+						class="w-full text-start px-4 py-2.5 text-sm text-gray-700 hover:bg-teal-50 flex items-center gap-3 transition-colors"
+					>
+						<svg
+							class="w-5 h-5 text-teal-600"
+							fill="none"
+							stroke="currentColor"
+							viewBox="0 0 24 24"
+						>
+							<path
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								stroke-width="2"
+								d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z"
+							/>
+						</svg>
+						<span>{{ __("Print Labels") }}</span>
+					</button>
+					<button
 						v-if="canRecordPosExpense"
 						@click="openExpenseDialog"
 						class="w-full text-start px-4 py-2.5 text-sm text-gray-700 hover:bg-amber-50 flex items-center gap-3 transition-colors"
@@ -531,6 +551,8 @@
 								@show-shift-history="navigateToShiftHistory"
 								:online-orders="shiftStore.onlineOrders"
 								@show-online-orders="showOnlineOrdersDialog = true"
+								:label-printing="shiftStore.labelPrinting"
+								@show-barcode-labels="showBarcodeLabels = true"
 							/>
 						</div>
 					</keep-alive>
@@ -773,6 +795,8 @@
 				:currency="shiftStore.profileCurrency"
 				:pos-profile="shiftStore.profileName"
 			/>
+
+			<BarcodeLabelsDialog v-if="shiftStore.labelPrinting" v-model="showBarcodeLabels" />
 
 			<ShiftHistoryDialog
 				v-model="showShiftHistoryDialog"
@@ -1203,6 +1227,7 @@ import InvoiceCart from "@/components/sale/InvoiceCart.vue";
 import InvoiceHistoryDialog from "@/components/sale/InvoiceHistoryDialog.vue";
 import ShiftHistoryDialog from "@/components/sale/ShiftHistoryDialog.vue";
 import OnlineOrdersDialog from "@/components/sale/OnlineOrdersDialog.vue";
+import BarcodeLabelsDialog from "@/components/sale/BarcodeLabelsDialog.vue";
 import ItemSelectionDialog from "@/components/sale/ItemSelectionDialog.vue";
 import ItemsSelector from "@/components/sale/ItemsSelector.vue";
 import OffersDialog from "@/components/sale/OffersDialog.vue";
@@ -1220,6 +1245,7 @@ import { useRealtimeStock } from "@/composables/useRealtimeStock";
 import { useSessionLock } from "@/composables/useSessionLock";
 import { updateReady } from "@/utils/appUpdate";
 import { uomRate } from "@/utils/uomPricing";
+import { useDialog } from "@/composables/useDialogState";
 import { useGlobalShortcuts } from "@/composables/useKeyboardShortcuts";
 import { getDistinctUoms } from "@/utils/itemUoms";
 import { usePOSEvents } from "@/composables/usePOSEvents";
@@ -1413,6 +1439,8 @@ const invoiceHistoryData = ref([]);
 // Shift History dialog
 const showShiftHistoryDialog = ref(false);
 const showOnlineOrdersDialog = ref(false);
+// Registered as open, so the till's shortcuts (F-keys) wait while labels are being picked
+const { isOpen: showBarcodeLabels } = useDialog("barcodeLabels");
 
 // Stock sync status
 const isStockSyncActive = ref(false);
