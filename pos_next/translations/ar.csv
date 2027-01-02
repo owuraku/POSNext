@@ -2053,3 +2053,6 @@ Points applied: {0}. Please pay remaining {1} with {2},تم خصم النقاط:
 "The batches couldn't be loaded.","تعذر تحميل الدفعات.",""
 "Labels sent to the print dialog.","تم إرسال الملصقات إلى نافذة الطباعة.",""
 "The labels couldn't be printed.","تعذرت طباعة الملصقات.",""
+"Ready to print","جاهز للطباعة",""
+"{0} labels","{0} ملصقات",""
+"Already printed","تمت طباعته",""

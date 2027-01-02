@@ -3,7 +3,45 @@
 	<Dialog v-model="show" :options="{ title: __('Print Labels'), size: '2xl' }">
 		<template #body-content>
 			<div class="flex flex-col gap-4 text-start">
-				<div>
+				<!-- A job made in the Desk: its products and counts are not the cashier's to change -->
+				<div v-if="job" class="rounded-lg border border-gray-200">
+					<div class="flex items-center justify-between gap-3 border-b border-gray-100 px-4 py-2.5 text-sm">
+						<span class="min-w-0 truncate font-medium text-gray-900">{{ job.name }} · {{ job.made_by }}</span>
+						<button type="button" class="h-9 flex-shrink-0 px-2 text-teal-700 hover:underline" @click="pick(null)">{{ __("Back") }}</button>
+					</div>
+					<div class="max-h-64 overflow-y-auto divide-y divide-gray-100">
+						<div v-for="(item, idx) in job.items" :key="idx" class="flex justify-between gap-3 px-4 py-2 text-sm">
+							<span class="min-w-0 truncate" dir="auto">
+								{{ item.item_name || item.item_code }}<span v-if="item.batch_no" class="text-gray-500"> · {{ item.batch_no }}</span>
+							</span>
+							<span class="flex-shrink-0 tabular-nums">{{ item.qty }}</span>
+						</div>
+					</div>
+				</div>
+
+				<div v-if="!job && jobs.length && !rows.length && !search.trim()">
+					<h4 class="mb-1 text-sm font-medium text-gray-900">{{ __("Ready to print") }}</h4>
+					<div class="max-h-48 overflow-y-auto divide-y divide-gray-100 rounded-lg border border-gray-200">
+						<button
+							v-for="j in jobs"
+							:key="j.name"
+							type="button"
+							class="w-full flex items-center justify-between gap-3 px-4 py-2.5 text-start text-sm hover:bg-teal-50"
+							@click="pick(j)"
+						>
+							<span class="min-w-0">
+								<span class="block truncate font-medium text-gray-900" dir="auto">{{ j.items.map((i) => i.item_name || i.item_code).join(", ") }}</span>
+								<span class="block truncate text-xs text-gray-500">{{ j.name }} · {{ j.made_by }}</span>
+							</span>
+							<span class="flex-shrink-0 text-end text-xs text-gray-600">
+								{{ __("{0} labels", [j.total_labels]) }}
+								<span v-if="j.till_printed_on" class="block text-amber-700">{{ __("Already printed") }}</span>
+							</span>
+						</button>
+					</div>
+				</div>
+
+				<div v-if="!job">
 					<input
 						ref="searchInput"
 						v-model="search"
@@ -37,10 +75,10 @@
 					</div>
 				</div>
 
-				<p v-if="!rows.length" class="rounded-lg border border-dashed border-gray-300 py-8 text-center text-sm text-gray-500">
+				<p v-if="!job && !rows.length" class="rounded-lg border border-dashed border-gray-300 py-8 text-center text-sm text-gray-500">
 					{{ __("Add the products to print labels for.") }}
 				</p>
-				<div v-else class="max-h-64 overflow-y-auto divide-y divide-gray-100 rounded-lg border border-gray-200">
+				<div v-else-if="!job" class="max-h-64 overflow-y-auto divide-y divide-gray-100 rounded-lg border border-gray-200">
 					<div v-for="row in rows" :key="row.item_code" class="flex flex-wrap items-center gap-3 px-4 py-2.5 text-sm">
 						<div class="min-w-0 flex-1">
 							<div class="truncate font-medium text-gray-900" dir="auto">{{ row.item_name }}</div>
@@ -79,16 +117,16 @@
 				</div>
 
 				<!-- Labels sent to the receipt printer, or on other paper, are wasted: confirmed before each print -->
-				<div v-if="rows.length && settings" class="flex flex-col gap-2 rounded-lg bg-gray-50 px-4 py-3 text-sm text-gray-700">
+				<div v-if="size && (job || rows.length)" class="flex flex-col gap-2 rounded-lg bg-gray-50 px-4 py-3 text-sm text-gray-700">
 					<label class="flex items-start gap-2">
 						<input v-model="paperOk" type="checkbox" class="mt-0.5 rounded" />
-						<span>{{ __("The label paper is {0} mm wide and {1} mm long", [settings.label_width, settings.label_height]) }}</span>
+						<span>{{ __("The label paper is {0} mm wide and {1} mm long", [size.label_width, size.label_height]) }}</span>
 					</label>
 					<label class="flex items-start gap-2">
 						<input v-model="printerOk" type="checkbox" class="mt-0.5 rounded" />
 						<span>{{
-							settings.printer
-								? __("I will choose the label printer {0} in the print dialog", [settings.printer])
+							size.printer
+								? __("I will choose the label printer {0} in the print dialog", [size.printer])
 								: __("I will choose the label printer in the print dialog, not the receipt printer")
 						}}</span>
 					</label>
@@ -124,14 +162,27 @@ const results = ref([])
 const searching = ref(false)
 const rows = ref([])
 const settings = ref(null)
+// Jobs made in the Desk that cashiers may print, and the one picked
+const jobs = ref([])
+const job = ref(null)
 const paperOk = ref(false)
 const printerOk = ref(false)
 const printing = ref(false)
 
 const validQty = (row) => Number.isInteger(row.qty) && row.qty > 0
-const total = computed(() => rows.value.reduce((sum, row) => sum + (validQty(row) ? row.qty : 0), 0))
+const total = computed(() =>
+	job.value ? job.value.total_labels : rows.value.reduce((sum, row) => sum + (validQty(row) ? row.qty : 0), 0),
+)
+// The label size and printer to confirm: the picked job's own, which can differ from the settings'
+const size = computed(
+	() => settings.value && (job.value ? { ...job.value, printer: job.value.printer || settings.value.printer } : settings.value),
+)
 const canPrint = computed(
-	() => rows.value.length > 0 && rows.value.every(validQty) && settings.value && paperOk.value && printerOk.value,
+	() =>
+		(job.value || (rows.value.length > 0 && rows.value.every(validQty))) &&
+		settings.value &&
+		paperOk.value &&
+		printerOk.value,
 )
 const messageOf = (error, fallback) => error?.messages?.[0] || error?.message || fallback
 
@@ -202,6 +253,13 @@ async function add(product) {
 	}
 }
 
+// Another job can be on other paper or another printer: confirmed again
+function pick(picked) {
+	job.value = picked
+	paperOk.value = false
+	printerOk.value = false
+}
+
 function remove(row) {
 	rows.value = rows.value.filter((r) => r !== row)
 }
@@ -210,10 +268,15 @@ async function print() {
 	if (printing.value || !canPrint.value) return
 	printing.value = true
 	try {
-		const job = await call(`${API}.create_job`, {
-			items: rows.value.map(({ item_code, qty, batch_no }) => ({ item_code, qty, batch_no: batch_no || null })),
-		})
-		await printLabelJob(job, settings.value.print_format)
+		const picked = job.value
+		const name =
+			picked?.name ||
+			(await call(`${API}.create_job`, {
+				items: rows.value.map(({ item_code, qty, batch_no }) => ({ item_code, qty, batch_no: batch_no || null })),
+			}))
+		await printLabelJob(name, settings.value.print_format)
+		// Only a note for the others: the labels are in the print dialog already
+		if (picked) call(`${API}.mark_printed`, { job: name }).catch(() => {})
 		show.value = false
 		showSuccess(__("Labels sent to the print dialog."))
 	} catch (error) {
@@ -229,12 +292,17 @@ watch(
 		clearSearch()
 		if (!open) return
 		rows.value = []
-		paperOk.value = false
-		printerOk.value = false
+		jobs.value = []
+		pick(null)
 		settings.value = null
 		nextTick(() => searchInput.value?.focus())
 		try {
-			settings.value = await call(`${API}.get_print_settings`)
+			const [printSettings, printable] = await Promise.all([
+				call(`${API}.get_print_settings`),
+				call(`${API}.get_jobs`),
+			])
+			settings.value = printSettings
+			jobs.value = printable || []
 		} catch (error) {
 			show.value = false
 			showError(messageOf(error, __("Labels can't be printed right now. Check your connection.")))

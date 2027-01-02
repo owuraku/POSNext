@@ -24,7 +24,12 @@ import BarcodeLabelsDialog from "../BarcodeLabelsDialog.vue"
 const SOAP = { item_code: "SOAP", item_name: "Soap", barcode: "2000000000015", has_batch_no: 0, printable: true }
 const BARE = { item_code: "BARE", item_name: "Bare", barcode: null, has_batch_no: 0, printable: false }
 const SETTINGS = { label_width: 50, label_height: 25, printer: "XP-365B", print_format: "Shop Labels" }
+const JOB = {
+	name: "LBL-2027-00009", made_by: "Ama", total_labels: 7, label_width: 40, label_height: 30, printer: "",
+	items: [{ item_code: "SOAP", item_name: "Soap", qty: 7 }],
+}
 let found
+let jobs
 
 async function open() {
 	const wrapper = mount(BarcodeLabelsDialog, { props: { modelValue: true }, global: { mocks: { __: globalThis.__ } } })
@@ -43,9 +48,11 @@ describe("BarcodeLabelsDialog", () => {
 	beforeEach(() => {
 		vi.clearAllMocks()
 		found = [SOAP]
+		jobs = []
 		call.mockImplementation(async (method) => {
 			if (method.endsWith("get_print_settings")) return SETTINGS
 			if (method.endsWith("search_products")) return found
+			if (method.endsWith("get_jobs")) return jobs
 			if (method.endsWith("create_job")) return "LBL-2027-00001"
 		})
 	})
@@ -95,5 +102,30 @@ describe("BarcodeLabelsDialog", () => {
 			await wrapper.find("input[type=number]").setValue(qty)
 			expect(printButton(wrapper).element.disabled).toBe(true)
 		}
+	})
+
+	it("prints a job made in the Desk as it is, on its own label size", async () => {
+		jobs = [JOB]
+		const wrapper = await open()
+		await wrapper.findAll("button").find((b) => b.text().includes("LBL-2027-00009")).trigger("click")
+		expect(wrapper.text()).toContain("40 mm wide and 30 mm long")
+		expect(wrapper.find("input[type=text]").exists()).toBe(false)
+		for (const box of wrapper.findAll("input[type=checkbox]")) await box.setValue(true)
+		await printButton(wrapper).trigger("click")
+		await flushPromises()
+		expect(printLabelJob).toHaveBeenCalledWith("LBL-2027-00009", "Shop Labels")
+		expect(call).toHaveBeenCalledWith("pos_barcode_labels.pos.mark_printed", { job: "LBL-2027-00009" })
+		expect(call.mock.calls.some(([method]) => method.endsWith("create_job"))).toBe(false)
+	})
+
+	it("confirms the paper again for another job", async () => {
+		jobs = [JOB]
+		const wrapper = await open()
+		const pickJob = () => wrapper.findAll("button").find((b) => b.text().includes("LBL-2027-00009")).trigger("click")
+		await pickJob()
+		for (const box of wrapper.findAll("input[type=checkbox]")) await box.setValue(true)
+		await wrapper.findAll("button").find((b) => b.text() === "Back").trigger("click")
+		await pickJob()
+		expect(printButton(wrapper).element.disabled).toBe(true)
 	})
 })
